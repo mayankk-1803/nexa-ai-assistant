@@ -1,0 +1,50 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  hash    String   @id
+  expires DateTime
+
+  @@index([expires])
+}
+
+enum Kind {
+  tasks
+  notes
+  reminders
+  expenses
+}
+
+model Entry {
+  id          String    @id @default(uuid()) @db.Uuid
+  kind        Kind
+  title       String
+  body        String?
+  done        Boolean?
+  dueAt       DateTime? @db.Timestamptz(3)
+  notifiedAt  DateTime? @db.Timestamptz(3)
+  amountMinor Int?
+  currency    String?
+  category    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([kind, createdAt])
+  @@index([kind, notifiedAt, dueAt])
+}
+
+model Proposal {
+  id      String   @id @default(uuid()) @db.Uuid
+  session String
+  payload Json
+  expires DateTime
+  used    Boolean  @default(false)
+
+  @@index([expires])
+}

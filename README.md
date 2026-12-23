@@ -1,0 +1,60 @@
+# NEXA • single-owner local backend
+
+Node 24, TypeScript, Express 5, Prisma, PostgreSQL 17, Redis 7 and BullMQ. Docker Desktop runs infrastructure. The host runs the API and reminder worker together. No frontend or Telegram.
+
+## Start
+
+From PowerShell in this directory, on a fresh checkout only, run `node setup.mjs`. It refuses to overwrite .env. It generates independent database and owner secrets. This workspace already has them. Then run
+
+```powershell
+npm.cmd ci
+docker compose up -d --wait postgres redis
+npm.cmd run migrate
+npm.cmd run build
+npm.cmd start
+```
+
+Check http://127.0.0.1:3100/health. Use `npm.cmd run dev` for watch mode. Stop the API with Ctrl+C. `docker compose down` preserves volumes. Rotating POSTGRES_PASSWORD requires changing the database role too. Back up the nexa database before upgrades. Keep .env private and out of version control.
+
+In pgAdmin refresh Servers → NEXA Local → Databases → nexa → Schemas → public → Tables. On a password prompt use POSTGRES_PASSWORD from .env. Host 127.0.0.1, port 5433, user and maintenance database nexa. pgadmin.json is for importing on a new machine only.
+
+## Postman and testing
+
+Run `npm.cmd test` for isolated validation and mocked adapter tests. With NEXA running, use `npm.cmd run postman` and `node test/inbox.mjs`. These create and remove real temporary records on the local instance. The runner injects the owner secret from .env. To run interactively, import postman.json and define ownerKey in a private local environment. Run the whole collection in order. Do not sync secrets. If changing PORT also update the collection base variable.
+
+## REST API
+
+Prefix http://127.0.0.1:3100/api/v1. JSON requests up to 64 KB. POST /login with {"key":"<OWNER_KEY from .env>"} returns token and expires. For every other operation use Authorization: Bearer <token>. Sessions expire after one hour. POST /logout revokes the current session. Only one owner is supported. All their sessions share data.
+
+| Collection | POST and PUT fields |
+|---|---|
+| /tasks | title, optional done (defaults false), optional dueAt |
+| /notes | title, body |
+| /reminders | title, dueAt |
+| /expenses | title, amountMinor (positive integer), category, optional currency (three uppercase letters, INR by default) |
+
+POST creates (201). GET lists newest first, 50 per page with ?skip=50 for the second page. GET /tasks/{id} reads one. PUT /tasks/{id} replaces all editable fields. DELETE /tasks/{id} requires X-Confirm equal to that UUID and returns 204. The same routes work on all collections. Use timestamps with offsets, e.g. 2027-01-05T09:00:00+05:30. ₹125.50 is 12550 paise. GET /inbox returns the last 100 triggered reminders. The worker scans PostgreSQL every 15 seconds and catches overdue reminders after restart. Replacing a reminder re-arms it. Task deadlines alone do not trigger reminders.
+
+### Commands and integrations
+
+POST /commands with {"text":"Kal subah 9 baje dentist ki yaad dilana"} or POST /voice with raw audio/wav, audio/mpeg or audio/ogg up to 8 MB. Gemini receives that input. Default interpretation zone is Asia/Kolkata. No transcript is stored separately. Set GEMINI_API_KEY and an available GEMINI_MODEL in .env and restart. Check your provider's free quota and data handling before using sensitive input. No paid plan is required for local CRUD.
+
+POST /actions accepts a structured action without Gemini. For example {"kind":"notes","title":"Shopping","body":"Buy rice"}. All three endpoints return 202 with id, expires and payload. Review the exact payload, including destinations and times. To approve, POST /actions/{id}/confirm with {"confirm":true} using the same session within five minutes. To reject, let it expire. The server consumes approval before execution. If execution fails, check the target before creating another proposal. Direct CRUD writes are immediate.
+
+| Additional kind | Fields | Operation |
+|---|---|---|
+| email | to, subject, body | Send plain text via Gmail |
+| event | title, start, end | Insert primary calendar event |
+| drive | title, body | Upload text file |
+| sheet | spreadsheetId, values (array of strings) | Append RAW cells to first sheet |
+| workflow | body | POST id and body to configured n8n webhook |
+
+Enable the corresponding Google APIs in your project. Use your own OAuth client with offline consent for the owner. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN. Request only scopes needed under https://www.googleapis.com/auth/ — gmail.send, calendar.events, drive.file and spreadsheets. There is no browser consent flow in this backend. Never send a refresh token in an API request to NEXA.
+
+Optional local n8n setup uses `docker compose --profile automation up -d n8n`. Open http://127.0.0.1:5678, initialize the owner, and create a POST Webhook with path nexa, Header Auth using X-Nexa-Token and a random secret matching N8N_TOKEN. Connect the desired nodes, publish, and set N8N_WEBHOOK_URL=http://127.0.0.1:5678/webhook/nexa. Treat request body.body as untrusted text and deduplicate by body.id. Restart NEXA after .env changes. No external actions run on installation.
+
+### Errors and operations
+
+400 invalid input, 401 unauthorized, 404 missing entry, 409 unavailable approval, 413 oversized request, 422 unclear command, 428 missing delete confirmation, 429 rate limit, 502 provider failure, 503 missing configuration or queue unavailable. Logs contain routes and statuses. Routes call controllers, Zod validates inputs, services isolate providers, repositories handle persistence and middleware manages sessions and errors.
+
+Keep ports loopback-only on a trusted computer. Redis has no password and the initial Docker database role has administrative privileges. Before deploying beyond local use, separate migration and runtime roles, isolate Redis, configure TLS and secret storage, verify backup restoration, monitor queue health and test provider credentials. Development-only Newman dependencies have audit findings. Use only this trusted collection. Pin reviewed container digests before deployment.

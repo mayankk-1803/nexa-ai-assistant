@@ -1,0 +1,1 @@
+{"Servers":{"1":{"Name":"NEXA Local","Group":"Servers","Host":"127.0.0.1","Port":5433,"MaintenanceDB":"nexa","Username":"nexa","SSLMode":"prefer"}}}

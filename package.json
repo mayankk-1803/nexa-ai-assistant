@@ -1,0 +1,37 @@
+{
+  "name": "nexa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "prisma generate && tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx watch src/index.ts",
+    "migrate": "prisma migrate deploy",
+    "test": "tsx --test test/*.test.ts",
+    "postman": "node test/postman.cjs"
+  },
+  "dependencies": {
+    "@prisma/client": "6",
+    "bullmq": "^6.9.1",
+    "dotenv": "16",
+    "express": "5",
+    "express-rate-limit": "8",
+    "helmet": "8",
+    "ioredis": "^5.11.1",
+    "pino": "9",
+    "prisma": "6",
+    "zod": "4"
+  },
+  "devDependencies": {
+    "@types/express": "5",
+    "@types/node": "24",
+    "newman": "6",
+    "prettier": "^3.10.3",
+    "tsx": "4",
+    "typescript": "5"
+  },
+  "overrides": {
+    "deepmerge-ts": "8",
+    "effect": "3.22.1"
+  }
+}

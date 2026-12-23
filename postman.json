@@ -1,0 +1,1074 @@
+{
+  "info": {
+    "name": "NEXA local",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base",
+      "value": "http://127.0.0.1:3100"
+    }
+  ],
+  "item": [
+    {
+      "name": "health",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/health",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "anonymous",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/tasks",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\",()=>pm.response.to.have.status(401))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "login",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/v1/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"key\":\"{{ownerKey}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              "pm.collectionVariables.set(\"token\",pm.response.json().token)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "invalid amount",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/v1/expenses",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"test\",\"amountMinor\":-1,\"category\":\"foo\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\",()=>pm.response.to.have.status(400))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/v1/tasks",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Newman\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201))",
+              "pm.collectionVariables.set(\"id\",pm.response.json().id)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "list",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/tasks",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "read",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/tasks/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "update",
+      "request": {
+        "method": "PUT",
+        "url": "{{base}}/api/v1/tasks/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Edited\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              "pm.test(\"updated\",()=>pm.expect(pm.response.json().title).to.eql(\"Edited\"))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "guard",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base}}/api/v1/tasks/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 428\",()=>pm.response.to.have.status(428))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "remove",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base}}/api/v1/tasks/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "X-Confirm",
+            "value": "{{id}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\",()=>pm.response.to.have.status(204))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "missing",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/tasks/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\",()=>pm.response.to.have.status(404))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "notes",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/v1/notes",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Newman\",\"body\":\"हिन्दी\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201))",
+              "pm.collectionVariables.set(\"id\",pm.response.json().id)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "list",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/notes",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "read",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/notes/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "update",
+      "request": {
+        "method": "PUT",
+        "url": "{{base}}/api/v1/notes/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Edited\",\"body\":\"हिन्दी\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              "pm.test(\"updated\",()=>pm.expect(pm.response.json().title).to.eql(\"Edited\"))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "guard",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base}}/api/v1/notes/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 428\",()=>pm.response.to.have.status(428))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "remove",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base}}/api/v1/notes/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "X-Confirm",
+            "value": "{{id}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\",()=>pm.response.to.have.status(204))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "missing",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/notes/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\",()=>pm.response.to.have.status(404))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "expenses",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/v1/expenses",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Newman\",\"category\":\"Food\",\"amountMinor\":1500}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201))",
+              "pm.collectionVariables.set(\"id\",pm.response.json().id)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "list",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/expenses",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "read",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/expenses/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "update",
+      "request": {
+        "method": "PUT",
+        "url": "{{base}}/api/v1/expenses/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Edited\",\"category\":\"Food\",\"amountMinor\":1500}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              "pm.test(\"updated\",()=>pm.expect(pm.response.json().title).to.eql(\"Edited\"))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "guard",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base}}/api/v1/expenses/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 428\",()=>pm.response.to.have.status(428))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "remove",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base}}/api/v1/expenses/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "X-Confirm",
+            "value": "{{id}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\",()=>pm.response.to.have.status(204))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "missing",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/expenses/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\",()=>pm.response.to.have.status(404))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "reminders",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/v1/reminders",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Newman\",\"dueAt\":\"2025-01-01T00:00:00Z\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201))",
+              "pm.collectionVariables.set(\"id\",pm.response.json().id)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "list",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/reminders",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "read",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/reminders/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "update",
+      "request": {
+        "method": "PUT",
+        "url": "{{base}}/api/v1/reminders/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Edited\",\"dueAt\":\"2025-01-01T00:00:00Z\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              "pm.test(\"updated\",()=>pm.expect(pm.response.json().title).to.eql(\"Edited\"))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "guard",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base}}/api/v1/reminders/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 428\",()=>pm.response.to.have.status(428))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "remove",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base}}/api/v1/reminders/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "X-Confirm",
+            "value": "{{id}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\",()=>pm.response.to.have.status(204))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "missing",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/reminders/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\",()=>pm.response.to.have.status(404))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "preview",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/v1/actions",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"kind\":\"tasks\",\"title\":\"Newman\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 202\",()=>pm.response.to.have.status(202))",
+              "pm.collectionVariables.set(\"proposal\",pm.response.json().id)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "confirm",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/v1/actions/{{proposal}}/confirm",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"confirm\":true}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200))",
+              "pm.collectionVariables.set(\"id\",pm.response.json().id)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "confirm",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/v1/actions/{{proposal}}/confirm",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"confirm\":true}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\",()=>pm.response.to.have.status(409))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "cleanup",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base}}/api/v1/tasks/{{id}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "X-Confirm",
+            "value": "{{id}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\",()=>pm.response.to.have.status(204))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "logout",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/v1/logout",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\",()=>pm.response.to.have.status(204))",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "revoked",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/v1/tasks",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\",()=>pm.response.to.have.status(401))",
+              ""
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
