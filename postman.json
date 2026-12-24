@@ -1748,6 +1748,259 @@
           ]
         }
       ]
+    },
+    {
+      "name": "AI Queries",
+      "description": "Run in order with a private ownerKey. Sends four sample questions to Gemini. Login and logout manage the test session.",
+      "item": [
+        {
+          "name": "Require authentication",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Show my tasks\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Require authentication\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Query login",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"key\":\"{{ownerKey}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Query login\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.variables.set(\"readToken\",pm.response.json().token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "English pending tasks",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{readToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Show my pending tasks\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"English pending tasks\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b=pm.response.json();",
+                  "  pm.expect(b.type).to.eql(\"query\"); pm.expect(b).not.to.have.property(\"id\");",
+                  "  pm.expect(b.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(b.query.resource).to.eql(\"tasks\"); pm.expect(b.query.language).to.eql(\"en\");",
+                  "  pm.expect(b.query.status).to.eql(\"pending\"); pm.expect(b.items.every(i=>i.done===false)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hindi monthly expenses",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{readToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"इस महीने मैंने कुल कितना खर्च किया? श्रेणी के हिसाब से बताओ।\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Hindi monthly expenses\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b=pm.response.json();",
+                  "  pm.expect(b.type).to.eql(\"query\"); pm.expect(b).not.to.have.property(\"id\");",
+                  "  pm.expect(b.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(b.query.resource).to.eql(\"expenses\"); pm.expect(b.query.language).to.eql(\"hi\");",
+                  "  pm.expect(b.query.period).to.eql(\"month\"); pm.expect(b.currency).to.eql(\"INR\"); pm.expect(b.totalMinor).to.eql(b.categories.reduce((sum,c)=>sum+c.amountMinor,0));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hinglish notes",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{readToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Mere notes mein NEXAtest khojo\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Hinglish notes\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b=pm.response.json();",
+                  "  pm.expect(b.type).to.eql(\"query\"); pm.expect(b).not.to.have.property(\"id\");",
+                  "  pm.expect(b.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(b.query.resource).to.eql(\"notes\"); pm.expect(b.query.language).to.eql(\"hinglish\");",
+                  "  pm.expect(b.query.keyword.toLowerCase()).to.eql(\"nexatest\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "English upcoming reminders",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{readToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Show my upcoming reminders\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"English upcoming reminders\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b=pm.response.json();",
+                  "  pm.expect(b.type).to.eql(\"query\"); pm.expect(b).not.to.have.property(\"id\");",
+                  "  pm.expect(b.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(b.query.resource).to.eql(\"reminders\"); pm.expect(b.query.language).to.eql(\"en\");",
+                  "  pm.expect(b.query.status).to.eql(\"upcoming\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Query logout",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/logout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{readToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Query logout\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

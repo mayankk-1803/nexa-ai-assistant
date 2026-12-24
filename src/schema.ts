@@ -43,6 +43,52 @@ export const action = z.union([
   z.strictObject({ kind: z.literal("workflow"), body }),
 ]);
 export type Action = z.infer<typeof action>;
+const period = z.union([
+  z.enum([
+    "today",
+    "yesterday",
+    "tomorrow",
+    "week",
+    "lastWeek",
+    "month",
+    "lastMonth",
+    "all",
+  ]),
+  z
+    .strictObject({ from: z.iso.date(), to: z.iso.date() })
+    .refine(
+      (r) => r.from <= r.to && r.from >= "1900-01-01" && r.to < "9999-12-31",
+    ),
+]);
+const common = {
+  kind: z.literal("query"),
+  language: z.enum(["en", "hi", "hinglish"]),
+  period: period.default("all"),
+};
+export const query = z.discriminatedUnion("resource", [
+  z.strictObject({
+    ...common,
+    resource: z.literal("tasks"),
+    status: z.enum(["pending", "completed", "all"]).default("all"),
+  }),
+  z.strictObject({
+    ...common,
+    resource: z.literal("reminders"),
+    status: z.enum(["upcoming", "overdue", "all"]).default("all"),
+  }),
+  z.strictObject({
+    ...common,
+    resource: z.literal("notes"),
+    keyword: title.optional(),
+  }),
+  z.strictObject({
+    ...common,
+    resource: z.literal("expenses"),
+    category: title.optional(),
+  }),
+]);
+export type Query = z.infer<typeof query>;
+export const command = z.union([query, action]);
 export class Fault extends Error {
   constructor(
     public status: number,

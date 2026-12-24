@@ -3,6 +3,7 @@ import { z } from "zod";
 import { action, entry, kind, Fault } from "./schema.js";
 import { db, entries, claim } from "./repositories.js";
 import { execute, interpret } from "./services.js";
+import { answer } from "./queries.js";
 const uuid = z.uuid();
 export const list: RequestHandler = async (req, res) => {
   res.json(
@@ -54,6 +55,10 @@ export const preview: RequestHandler = async (req, res) => {
               .strictObject({ text: z.string().trim().min(1).max(4000) })
               .parse(req.body).text,
           );
+  if (payload.kind === "query") {
+    res.json(await answer(payload));
+    return;
+  }
   const row = await db.proposal.create({
     data: {
       payload,

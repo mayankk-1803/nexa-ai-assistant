@@ -39,7 +39,11 @@ POST creates (201). GET lists newest first, 50 per page with ?skip=50 for the se
 
 POST /commands with {"text":"Kal subah 9 baje dentist ki yaad dilana"} or POST /voice with raw audio/wav, audio/mpeg or audio/ogg up to 8 MB. Gemini receives that input. Default interpretation zone is Asia/Kolkata. No transcript is stored separately. Set GEMINI_API_KEY and an available GEMINI_MODEL in .env and restart. Check your provider's free quota and data handling before using sensitive input. No paid plan is required for local CRUD.
 
-POST /actions accepts a structured action without Gemini. For example {"kind":"notes","title":"Shopping","body":"Buy rice"}. All three endpoints return 202 with id, expires and payload. Review the exact payload, including destinations and times. To approve, POST /actions/{id}/confirm with {"confirm":true} using the same session within five minutes. To reject, let it expire. The server consumes approval before execution. If execution fails, check the target before creating another proposal. Direct CRUD writes are immediate.
+Questions sent to /commands or /voice return 200 with a local answer. See the [query API and Postman examples](API.md). Gemini receives the instruction and schema. NEXA uses Prisma to retrieve records and formats the answer locally. No query history is saved.
+
+POST /actions accepts a structured write without Gemini. For example {"kind":"notes","title":"Shopping","body":"Buy rice"}. Write proposals return 202 with id, expires and payload. Review the exact payload, including destinations and times. To approve, POST /actions/{id}/confirm with {"confirm":true} using the same session within five minutes. To reject, let it expire. The server consumes approval before execution. If execution fails, check the target before creating another proposal. Direct CRUD writes are immediate.
+
+Run `npm.cmd run postman -- --queries` for live reads and `npm.cmd run postman -- --gemini` for live write tests. Each suite uses four Gemini calls. The default Postman run excludes both. On a quiet local test database run `node_modules\.bin\tsx.cmd test/query-db.ts` to verify fixed INR totals and read-only behavior with stubbed Gemini responses. This inserts temporary records dated June 2091 and removes them in a finally block. Avoid concurrent changes during the snapshot check.
 
 | Additional kind | Fields | Operation |
 |---|---|---|
