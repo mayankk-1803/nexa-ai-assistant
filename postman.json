@@ -1069,6 +1069,685 @@
           }
         }
       ]
+    },
+    {
+      "name": "Gemini live",
+      "description": "Run this folder in order with a private ownerKey. Uses four Gemini requests, confirms only the expected local record types, reads them back and removes them.",
+      "item": [
+        {
+          "name": "Gemini login",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"key\":\"{{ownerKey}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Gemini login - 200\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.variables.set(\"aiToken\",pm.response.json().token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject blank command",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\" \"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Reject blank command - 400\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "English tasks",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Create a task titled NEXA test buy milk.\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"English tasks - 202\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,payload:p}=pm.response.json();",
+                  "  pm.expect(p.kind).to.eql(\"tasks\");",
+                  "  pm.expect(p.title.toLowerCase()).to.include(\"milk\");",
+                  "  pm.variables.set(\"tasksPreview\",JSON.stringify(p));",
+                  "  pm.variables.set(\"tasksProposal\",id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm tasks",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions/{{tasksProposal}}/confirm",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirm\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Confirm tasks - 200\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const row=pm.response.json();",
+                  "  pm.expect(row.kind).to.eql(\"tasks\");",
+                  "  pm.variables.set(\"tasksId\",row.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify tasks",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/v1/tasks/{{tasksId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Verify tasks - 200\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const row=pm.response.json();",
+                  "  pm.expect(row.id).to.eql(pm.variables.get(\"tasksId\"));",
+                  "  const p=JSON.parse(pm.variables.get(\"tasksPreview\"));",
+                  "  if(p.dueAt) p.dueAt=new Date(p.dueAt).toISOString();",
+                  "  pm.expect(row).to.deep.include(p);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject replay",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions/{{tasksProposal}}/confirm",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirm\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Reject replay - 409\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clean up tasks",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/v1/tasks/{{tasksId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "X-Confirm",
+                "value": "{{tasksId}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Clean up tasks - 204\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hinglish expenses",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Lunch ke liye 125 rupees kharch kiye, Food category mein expense record karo.\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Hinglish expenses - 202\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,payload:p}=pm.response.json();",
+                  "  pm.expect(p.kind).to.eql(\"expenses\");",
+                  "  pm.expect(p.amountMinor).to.eql(12500); pm.expect(p.currency).to.eql(\"INR\");",
+                  "  pm.variables.set(\"expensesPreview\",JSON.stringify(p));",
+                  "  pm.variables.set(\"expensesProposal\",id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm expenses",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions/{{expensesProposal}}/confirm",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirm\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Confirm expenses - 200\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const row=pm.response.json();",
+                  "  pm.expect(row.kind).to.eql(\"expenses\");",
+                  "  pm.variables.set(\"expensesId\",row.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify expenses",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/v1/expenses/{{expensesId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Verify expenses - 200\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const row=pm.response.json();",
+                  "  pm.expect(row.id).to.eql(pm.variables.get(\"expensesId\"));",
+                  "  const p=JSON.parse(pm.variables.get(\"expensesPreview\"));",
+                  "  if(p.dueAt) p.dueAt=new Date(p.dueAt).toISOString();",
+                  "  pm.expect(row).to.deep.include(p);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clean up expenses",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/v1/expenses/{{expensesId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "X-Confirm",
+                "value": "{{expensesId}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Clean up expenses - 204\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hindi reminders",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"15 जनवरी 2035 को सुबह 9 बजे भारतीय समय पर मुझे पानी पीने की याद दिलाना।\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Hindi reminders - 202\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,payload:p}=pm.response.json();",
+                  "  pm.expect(p.kind).to.eql(\"reminders\");",
+                  "  pm.expect(new Date(p.dueAt).toISOString()).to.eql(\"2035-01-15T03:30:00.000Z\");",
+                  "  pm.variables.set(\"remindersPreview\",JSON.stringify(p));",
+                  "  pm.variables.set(\"remindersProposal\",id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm reminders",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions/{{remindersProposal}}/confirm",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirm\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Confirm reminders - 200\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const row=pm.response.json();",
+                  "  pm.expect(row.kind).to.eql(\"reminders\");",
+                  "  pm.variables.set(\"remindersId\",row.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify reminders",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/v1/reminders/{{remindersId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Verify reminders - 200\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const row=pm.response.json();",
+                  "  pm.expect(row.id).to.eql(pm.variables.get(\"remindersId\"));",
+                  "  const p=JSON.parse(pm.variables.get(\"remindersPreview\"));",
+                  "  if(p.dueAt) p.dueAt=new Date(p.dueAt).toISOString();",
+                  "  pm.expect(row).to.deep.include(p);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clean up reminders",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/v1/reminders/{{remindersId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "X-Confirm",
+                "value": "{{remindersId}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Clean up reminders - 204\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hindi notes",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"एक नोट बनाओ। शीर्षक खरीदारी और विवरण है दूध और फल।\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Hindi notes - 202\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,payload:p}=pm.response.json();",
+                  "  pm.expect(p.kind).to.eql(\"notes\");",
+                  "  pm.expect(p.body).to.include(\"दूध\");",
+                  "  pm.variables.set(\"notesPreview\",JSON.stringify(p));",
+                  "  pm.variables.set(\"notesProposal\",id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm notes",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions/{{notesProposal}}/confirm",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirm\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Confirm notes - 200\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const row=pm.response.json();",
+                  "  pm.expect(row.kind).to.eql(\"notes\");",
+                  "  pm.variables.set(\"notesId\",row.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify notes",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/v1/notes/{{notesId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Verify notes - 200\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const row=pm.response.json();",
+                  "  pm.expect(row.id).to.eql(pm.variables.get(\"notesId\"));",
+                  "  const p=JSON.parse(pm.variables.get(\"notesPreview\"));",
+                  "  if(p.dueAt) p.dueAt=new Date(p.dueAt).toISOString();",
+                  "  pm.expect(row).to.deep.include(p);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clean up notes",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/v1/notes/{{notesId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              },
+              {
+                "key": "X-Confirm",
+                "value": "{{notesId}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Clean up notes - 204\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gemini logout",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/logout",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{aiToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Gemini logout - 204\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }
