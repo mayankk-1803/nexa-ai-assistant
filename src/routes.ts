@@ -63,6 +63,7 @@ api.post(
   c.preview,
 );
 api.post("/commands", c.preview);
+api.get("/audit/:id", c.history);
 api.post("/actions", c.preview);
 api.post("/actions/:id/confirm", c.confirm);
 api.route("/:kind").get(c.list).post(c.save);

@@ -3,6 +3,16 @@ export const kind = z.enum(["tasks", "notes", "expenses", "reminders"]);
 const title = z.string().trim().min(1).max(300);
 const body = z.string().trim().min(1).max(8000);
 const dueAt = z.iso.datetime({ offset: true });
+export const recurrence = z.union([
+  z.enum(["daily", "weekly", "monthly"]),
+  z.strictObject({
+    weekdays: z
+      .array(z.int().min(1).max(7))
+      .min(1)
+      .max(7)
+      .transform((a) => [...new Set(a)].sort()),
+  }),
+]);
 export const entry = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("tasks"),
@@ -21,7 +31,12 @@ export const entry = z.discriminatedUnion("kind", [
       .default("INR"),
     category: title,
   }),
-  z.strictObject({ kind: z.literal("reminders"), title, dueAt }),
+  z.strictObject({
+    kind: z.literal("reminders"),
+    title,
+    dueAt,
+    recurrence: recurrence.optional(),
+  }),
 ]);
 export const action = z.union([
   entry,
@@ -100,7 +115,44 @@ export const follow = z.strictObject({
     .enum(["pending", "completed", "upcoming", "overdue", "all"])
     .optional(),
 });
-export const command = z.union([query, follow, action]);
+const selector = z
+  .strictObject({
+    id: z.uuid().optional(),
+    position: z.int().min(1).max(50).optional(),
+    title: title.optional(),
+    keyword: title.optional(),
+    category: title.optional(),
+    done: z.boolean().optional(),
+    period: period.optional(),
+  })
+  .refine(
+    (s) =>
+      Object.keys(s).length > 0 &&
+      (!(s.position || s.id) || Object.keys(s).length === 1) &&
+      s.period !== "all",
+  );
+const changes = z
+  .strictObject({
+    title: title.optional(),
+    done: z.boolean().optional(),
+    body: body.optional(),
+    append: body.optional(),
+    amountMinor: z.int().positive().max(2147483647).optional(),
+    category: title.optional(),
+    dueAt: dueAt.optional(),
+    recurrence: recurrence.optional(),
+  })
+  .refine((c) => Object.keys(c).length > 0 && !(c.body && c.append));
+export const modify = z
+  .strictObject({
+    kind: z.literal("modify"),
+    resource: kind,
+    selector,
+    operation: z.enum(["update", "delete"]),
+    changes: changes.optional(),
+  })
+  .refine((m) => (m.operation === "update") === !!m.changes);
+export const command = z.union([query, follow, modify, action]);
 export class Fault extends Error {
   constructor(
     public status: number,

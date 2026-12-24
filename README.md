@@ -30,7 +30,7 @@ Prefix http://127.0.0.1:3100/api/v1. JSON requests up to 64 KB. POST /login with
 |---|---|
 | /tasks | title, optional done (defaults false), optional dueAt |
 | /notes | title, body |
-| /reminders | title, dueAt |
+| /reminders | title, dueAt, optional recurrence |
 | /expenses | title, amountMinor (positive integer), category, optional currency (three uppercase letters, INR by default) |
 
 POST creates (201). GET lists newest first, 50 per page with ?skip=50 for the second page. GET /tasks/{id} reads one. PUT /tasks/{id} replaces all editable fields. DELETE /tasks/{id} requires X-Confirm equal to that UUID and returns 204. The same routes work on all collections. Use timestamps with offsets, e.g. 2027-01-05T09:00:00+05:30. ₹125.50 is 12550 paise. GET /inbox returns the last 100 triggered reminders. The worker scans PostgreSQL every 15 seconds and catches overdue reminders after restart. Replacing a reminder re-arms it. Task deadlines alone do not trigger reminders.
@@ -49,7 +49,17 @@ Set MEMORY_TTL_SECONDS in .env and restart to change the default 1800 seconds (a
 
 Run `npm.cmd run postman -- --memory` or run **Conversational Memory** in Postman with a private ownerKey. This uses two test sessions and five live Gemini requests. With the API running, `node_modules\.bin\tsx.cmd test/session-memory.ts` verifies the configured Redis TTL, clearing, logout and expired sessions without provider calls. The database test below also checks contextual expense comparisons, actual key expiration and unchanged PostgreSQL snapshots.
 
-POST /actions accepts a structured write without Gemini. For example {"kind":"notes","title":"Shopping","body":"Buy rice"}. Write proposals return 202 with id, expires and payload. Review the exact payload, including destinations and times. To approve, POST /actions/{id}/confirm with {"confirm":true} using the same session within five minutes. To reject, let it expire. The server consumes approval before execution. If execution fails, check the target before creating another proposal. Direct CRUD writes are immediate.
+POST /actions accepts a structured write without Gemini. For example {"kind":"notes","title":"Shopping","body":"Buy rice"}. Write proposals return 202 with id, expires and payload. Review the exact payload, including destinations and times. To approve, POST /actions/{id}/confirm with {"confirm":true} using the same session within five minutes. To reject, let it expire. Local record changes and their approval are committed together. External actions consume approval before execution. If execution fails, check the target before creating another proposal. Direct CRUD writes are immediate.
+
+#### Record management and recurring reminders
+
+On upgrade stop the API before running `npm.cmd run migrate` and `npm.cmd run build` so Windows can replace the Prisma DLL. Migration 002_management adds record versions, schedule fields and an audit trigger without deleting previous records. Existing reminders remain one-time. No new environment variables are required.
+
+Ask “Show my pending tasks”, then “Complete the second task from that list”. Redis holds up to 50 ordered ID and version pairs alongside the active filters. Check the returned before and after values. A changed target requires a fresh preview. Use GET /audit/{recordId} for local history. See [record editing and recurrence](API.md#record-management).
+
+The BullMQ due scanner advances one PostgreSQL row per recurring series. The local inbox shows the latest delivery per active series. The audit log records individual deliveries. Cancelling a series deletes its row. There are no separate future jobs to clean up.
+
+Run `npm.cmd run postman -- --records` or select **Intelligent Record Management** in Postman. Use a private ownerKey and run the folder in order. It calls Gemini five times and creates and removes temporary fixtures. Run `node_modules\.bin\tsx.cmd test/management-db.ts` on a quiet local test instance for concurrent approval, expiration, record identity, edit and worker checks. Reserve January 12, 2093 and April 3, 2094 for test task deadlines. Keep the worker running for the delivery and cancellation checks. The tests remove temporary entries, but audit metadata remains.
 
 Run `npm.cmd run postman -- --queries` for live reads and `npm.cmd run postman -- --gemini` for live write tests. Each suite uses four Gemini calls. The default Postman run excludes both. On a quiet local test database run `node_modules\.bin\tsx.cmd test/query-db.ts` to verify fixed INR totals and read-only behavior with stubbed Gemini responses. This inserts temporary records dated June 2091 and removes them in a finally block. Avoid concurrent changes during the snapshot check.
 

@@ -84,6 +84,61 @@ Use **DELETE /api/v1/memory** with your Bearer token and no body. Success return
 
 Chat messages cannot approve a proposed write. Use only the confirmation endpoint below.
 
+## Record management
+
+Use the existing authenticated POST /api/v1/commands endpoint. Examples below are separate text values. Each modification targets one record.
+
+| Instruction | Result after confirmation |
+|---|---|
+| Complete the second task from that list | Sets done=true on the displayed record |
+| Task ID {uuid} ko reopen karo | Sets done=false |
+| Change expense titled Taxi to ₹125.50, category Travel and description Airport ride | Stores 12550 paise, category and title |
+| Append “Call supplier” to the note titled Orders | Adds a newline and the text |
+| Replace the content of note Orders with “All received” | Replaces body |
+| रिमाइंडर दवा का समय 12 जनवरी 2030 सुबह 9 बजे कर दो। | Reschedules in India time |
+| Cancel the recurring reminder with ID {uuid} | Removes the entire series |
+| Delete task titled Buy milk | Deletes one matching task |
+
+Use actual UUIDs in place of placeholders. Personal records are shared by this installation's single owner. Selection memory and proposals are scoped to one login. No client-supplied owner or session selector is accepted.
+
+POST /api/v1/actions also supports structured previews without Gemini. For example
+
+```json
+{"kind":"modify","resource":"tasks","selector":{"position":2},"operation":"update","changes":{"done":true}}
+```
+
+Selectors accept an exact id alone, a one-based position alone, or a combination of title, keyword, period, done (tasks only) and category (expenses only). Title and category use case-insensitive equality. Keywords search titles and note bodies literally. Dates filter deadlines for tasks and reminders, creation dates otherwise. Positions refer to the last AI query response in that session, including its original order. A normal GET does not set this context.
+
+Changes accept title, done, dueAt, amountMinor, category, body, append or recurrence where appropriate. Expense amount edits require INR. Use operation delete and omit changes to remove a record. No match returns 404. Several matches return 422 with type clarification and up to five candidates. Submit a new instruction with an exact ID. NEXA creates no approval for an ambiguous match.
+
+Example 202 response, abbreviated
+
+```json
+{
+  "id":"<proposal UUID>",
+  "expires":"2030-01-01T09:05:00.000Z",
+  "payload":{
+    "kind":"modify","operation":"update","recordId":"<task UUID>","version":1,
+    "before":{"kind":"tasks","title":"Buy milk","done":false},
+    "after":{"kind":"tasks","title":"Buy milk","done":true}
+  }
+}
+```
+
+Deletion previews have after=null. Confirm the proposal ID, not the record ID. A concurrent edit, delivery or deletion invalidates the version. Refresh the list after a change. GET /api/v1/audit/{recordId} returns the latest 100 audit events, newest first. The PostgreSQL trigger logs record ID, resource, timestamp, version and action (create, update, complete, reopen, reschedule, deliver, cancel or delete). No contents are retained in the audit. History starts at migration and remains available after deletion.
+
+### Recurrence
+
+Example POST /api/v1/actions body for a Monday, Wednesday and Friday series
+
+```json
+{"kind":"reminders","title":"Exercise","dueAt":"2030-01-07T07:00:00+05:30","recurrence":{"weekdays":[1,3,5]}}
+```
+
+Omit recurrence for one-time reminders. Other values are "daily", "weekly" and "monthly". Weekdays use Monday=1 through Sunday=7. The first custom occurrence is on or after dueAt. A monthly reminder for the 31st uses the last day of shorter months and returns to the 31st when possible. All schedules use Asia/Kolkata wall time.
+
+Duplicate active series with the same normalized title, schedule and IST time return 409. To reschedule, update dueAt and optionally recurrence. A direct PUT replaces the entire record, so include recurrence to retain it. A worker scan every 15 seconds marks delivery in notifiedAt and advances dueAt. Missed occurrences during downtime produce one catch-up delivery. Cancellation removes the row and prevents further deliveries. No external notification is sent.
+
 ## Writes and errors
 
 A write such as {"text":"Create a task to buy milk"} returns 202 with id, payload and expires. Review the payload before POST /api/v1/actions/{id}/confirm with {"confirm":true} within five minutes under the same session. Success returns 200. Used or expired proposals return 409.
@@ -92,6 +147,8 @@ A write such as {"text":"Create a task to buy milk"} returns 202 with id, payloa
 |---|---|
 | 400 | Invalid input |
 | 401 | Missing or expired NEXA login |
+| 404 | No matching record |
+| 409 | Stale target, unavailable confirmation, conflicting memory or duplicate series |
 | 422 | Ambiguous or unsupported request, or unrecognized model output. Specify one resource and filter. |
 | 429 | Gemini quota or request limit reached. Wait before retrying. |
 | 502 | Provider rejected the request |

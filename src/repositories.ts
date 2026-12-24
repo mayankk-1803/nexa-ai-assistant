@@ -1,10 +1,11 @@
 import { PrismaClient, Kind, type Prisma } from "@prisma/client";
 import { z } from "zod";
 import { entry, Fault, type Query } from "./schema.js";
+import { prepare } from "./schedule.js";
 type Range = { gte: Date; lt: Date } | undefined;
 
 // Escape LIKE metacharacters so note searches match literal keywords.
-const literal = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+export const literal = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 export function readEntries(
   q: Exclude<Query, { resource: "expenses" }>,
   range: Range,
@@ -24,6 +25,7 @@ export function readEntries(
       },
       select: {
         id: true,
+        version: true,
         title: true,
         body: true,
         createdAt: true,
@@ -49,7 +51,14 @@ export function readEntries(
           ? [{ dueAt: { lt: now } }]
           : undefined,
     },
-    select: { id: true, title: true, done: true, dueAt: true },
+    select: {
+      id: true,
+      version: true,
+      title: true,
+      done: true,
+      dueAt: true,
+      recurrence: true,
+    },
     orderBy: [
       kind === "reminders"
         ? { dueAt: upcoming ? "asc" : "desc" }
@@ -85,6 +94,7 @@ export async function spending(
         where,
         select: {
           id: true,
+          version: true,
           title: true,
           category: true,
           amountMinor: true,
@@ -141,16 +151,20 @@ export const entries = {
     }),
   get: (kind: Kind, id: string) =>
     db.entry.findUniqueOrThrow({ where: { id, kind } }),
-  create: (data: Data) => db.entry.create({ data }),
+  create: (data: Data) => db.entry.create({ data: prepare(data) }),
   replace: (id: string, data: Data) =>
     db.entry.update({
       where: { id, kind: data.kind },
-      data: { dueAt: null, notifiedAt: null, ...data },
+      data: { dueAt: null, notifiedAt: null, ...prepare(data) },
     }),
   remove: (kind: Kind, id: string) => db.entry.delete({ where: { id, kind } }),
 };
-export async function claim(id: string, session: string) {
-  const [row] = await db.proposal.updateManyAndReturn({
+export async function claim(
+  id: string,
+  session: string,
+  tx: Prisma.TransactionClient,
+) {
+  const [row] = await tx.proposal.updateManyAndReturn({
     where: { id, session, used: false, expires: { gt: new Date() } },
     data: { used: true },
   });

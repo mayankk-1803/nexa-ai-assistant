@@ -1,8 +1,9 @@
 import type { RequestHandler } from "express";
 import { z } from "zod";
-import { action, entry, kind, Fault } from "./schema.js";
-import { db, entries, claim } from "./repositories.js";
-import { execute, interpret } from "./services.js";
+import { action, entry, kind, Fault, modify } from "./schema.js";
+import { db, entries } from "./repositories.js";
+import { interpret } from "./services.js";
+import { previewEdit, confirmAction, normalize } from "./management.js";
 import { converse } from "./memory.js";
 const uuid = z.uuid();
 export const list: RequestHandler = async (req, res) => {
@@ -53,7 +54,7 @@ export const preview: RequestHandler = async (req, res) => {
   }
   const payload =
     req.path === "/actions"
-      ? action.parse(req.body)
+      ? z.union([action, modify]).parse(req.body)
       : req.path === "/voice"
         ? await interpret(
             z
@@ -71,19 +72,50 @@ export const preview: RequestHandler = async (req, res) => {
     res.json(await converse(payload, res.locals.session, res.locals.expires));
     return;
   }
+  if (
+    payload.kind === "modify" &&
+    req.path === "/commands" &&
+    payload.selector.id &&
+    !req.body.text.toLowerCase().includes(payload.selector.id.toLowerCase())
+  ) {
+    throw new Fault(
+      422,
+      "Supply the exact record ID or select a position from your list.",
+    );
+  }
+  const proposed =
+    payload.kind === "modify"
+      ? await previewEdit(payload, res.locals.session)
+      : payload.kind === "reminders"
+        ? normalize(payload)
+        : payload;
+  if ("type" in proposed) {
+    res.status(422).json(proposed);
+    return;
+  }
   const row = await db.proposal.create({
     data: {
-      payload,
+      payload: proposed,
       session: res.locals.session,
       expires: new Date(Date.now() + 300000),
     },
   });
-  res.status(202).json({ id: row.id, expires: row.expires, payload });
+  res
+    .status(202)
+    .json({ id: row.id, expires: row.expires, payload: row.payload });
 };
 export const confirm: RequestHandler = async (req, res) => {
   const id = uuid.parse(req.params.id);
   z.strictObject({ confirm: z.literal(true) }).parse(req.body);
+  res.json(await confirmAction(id, res.locals.session));
+};
+export const history: RequestHandler = async (req, res) => {
+  const entryId = uuid.parse(req.params.id);
   res.json(
-    await execute(action.parse(await claim(id, res.locals.session)), id),
+    await db.recordAudit.findMany({
+      where: { entryId },
+      orderBy: { id: "desc" },
+      take: 100,
+    }),
   );
 };

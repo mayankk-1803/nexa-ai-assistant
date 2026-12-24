@@ -36,6 +36,10 @@ export const authenticate: RequestHandler = async (req, res, next) => {
   next();
 };
 export const errors: ErrorRequestHandler = (err, req, res, next) => {
+  if (err.code === "P2002") {
+    res.status(409).json({ error: "Duplicate record or recurring schedule" });
+    return;
+  }
   if (err instanceof z.ZodError) {
     res
       .status(400)

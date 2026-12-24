@@ -2402,6 +2402,706 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Intelligent Record Management",
+      "description": "Run in order against local NEXA. Uses temporary tasks and a future reminder, live Gemini commands and guarded confirmations.",
+      "item": [
+        {
+          "name": "Login for edits",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"key\":\"{{ownerKey}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Login for edits\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.variables.set(\"editToken\",pm.response.json().token);",
+                  "  pm.variables.set(\"editTag\",\"NEXA\"+Date.now());",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create firstTask",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/tasks",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"{{editTag}}\",\"dueAt\":\"2094-04-03T12:00:00+05:30\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Create firstTask\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.variables.set(\"firstTask\",pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create secondTask",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/tasks",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"{{editTag}}\",\"dueAt\":\"2094-04-03T12:00:00+05:30\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Create secondTask\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.variables.set(\"secondTask\",pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject invalid ID",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"kind\":\"modify\",\"resource\":\"tasks\",\"selector\":{\"id\":\"not-a-uuid\"},\"operation\":\"delete\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Reject invalid ID\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ask which task",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"kind\":\"modify\",\"resource\":\"tasks\",\"selector\":{\"title\":\"{{editTag}}\"},\"operation\":\"delete\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Ask which task\", () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().type).to.eql(\"clarification\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "English list",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"List my tasks due on April 3, 2094.\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"English list\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const rows=pm.response.json().items;",
+                  "  pm.expect(rows[1].title).to.eql(pm.variables.get(\"editTag\"));",
+                  "  pm.variables.set(\"chosenTask\",rows[1].id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "English contextual update",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Complete the second task from that list.\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"English contextual update\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const p=pm.response.json().payload;",
+                  "  pm.expect(p.recordId).to.eql(pm.variables.get(\"chosenTask\"));",
+                  "  pm.expect(p.before.title).to.eql(pm.variables.get(\"editTag\"));",
+                  "  pm.expect(p.after.done).to.eql(true);",
+                  "  pm.variables.set(\"completeProposal\",pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm completeProposal",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions/{{completeProposal}}/confirm",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirm\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Confirm completeProposal\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().done).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject duplicate completeProposal",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions/{{completeProposal}}/confirm",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirm\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Reject duplicate completeProposal\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hinglish reopen",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Task ID {{chosenTask}} ko reopen karo, pending kar do.\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Hinglish reopen\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const p=pm.response.json().payload;",
+                  "  pm.expect(p.recordId).to.eql(pm.variables.get(\"chosenTask\"));",
+                  "  pm.expect(p.before.title).to.eql(pm.variables.get(\"editTag\"));",
+                  "  pm.expect(p.after.done).to.eql(false);",
+                  "  pm.variables.set(\"reopenProposal\",pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm reopenProposal",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions/{{reopenProposal}}/confirm",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirm\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Confirm reopenProposal\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().done).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check audit",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/v1/audit/{{chosenTask}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Check audit\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()[0].action).to.eql(\"reopen\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hindi recurring reminder",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"1 जनवरी 2094 से हर दिन सुबह 9 बजे {{editTag}} नाम का रिमाइंडर बनाओ।\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Hindi recurring reminder\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const p=pm.response.json().payload;",
+                  "  pm.expect(p.kind).to.eql(\"reminders\"); pm.expect(p.title).to.include(pm.variables.get(\"editTag\"));",
+                  "  pm.expect(p.recurrence).to.eql(\"daily\"); pm.expect(new Date(p.dueAt).toISOString()).to.eql(\"2094-01-01T03:30:00.000Z\");",
+                  "  pm.variables.set(\"dailyProposal\",pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm dailyProposal",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions/{{dailyProposal}}/confirm",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirm\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Confirm dailyProposal\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.variables.set(\"dailyRecord\",pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel series",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Cancel the recurring reminder with ID {{dailyRecord}}.\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cancel series\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const p=pm.response.json().payload;",
+                  "  pm.expect(p.recordId).to.eql(pm.variables.get(\"dailyRecord\")); pm.expect(p.before.title).to.include(pm.variables.get(\"editTag\")); pm.expect(p.after).to.eql(null);",
+                  "  pm.variables.set(\"cancelProposal\",pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm cancelProposal",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions/{{cancelProposal}}/confirm",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirm\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Confirm cancelProposal\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().deleted).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check canceled reminder",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/v1/reminders/{{dailyRecord}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Check canceled reminder\", () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove firstTask",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/v1/tasks/{{firstTask}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Confirm",
+                "value": "{{firstTask}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Remove firstTask\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove secondTask",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/v1/tasks/{{secondTask}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Confirm",
+                "value": "{{secondTask}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Remove secondTask\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout edits",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/logout",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{editToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Logout edits\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

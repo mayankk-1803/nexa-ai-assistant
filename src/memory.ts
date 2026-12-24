@@ -36,6 +36,23 @@ async function redis<T>(operation: () => Promise<T>) {
 export async function clearMemory(session: string) {
   await redis(() => memory.del(memoryKey(session)));
 }
+export async function selected(
+  session: string,
+  resource: string,
+  position: number,
+) {
+  const value = await redis(() => memory.get(memoryKey(session)));
+  if (!value) throw missing();
+  try {
+    const frame = JSON.parse(value);
+    if (frame.query.resource !== resource) throw missing();
+    return z
+      .strictObject({ id: z.uuid(), version: z.int().positive() })
+      .parse(frame.items[position - 1]);
+  } catch {
+    throw missing();
+  }
+}
 type Follow = z.infer<typeof follow>;
 export function resolve(previous: Query, change: Follow): Query {
   const { kind, category, keyword, ...fields } = change;
@@ -123,7 +140,13 @@ export async function converse(
         1,
         key,
         prior,
-        frame ? JSON.stringify({ revision: marker, query: frame }) : "",
+        frame
+          ? JSON.stringify({
+              revision: marker,
+              query: frame,
+              items: result.items.map(({ id, version }) => ({ id, version })),
+            })
+          : "",
         remaining,
       ),
     ));
