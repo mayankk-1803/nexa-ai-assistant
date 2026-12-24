@@ -85,10 +85,22 @@ export const query = z.discriminatedUnion("resource", [
     ...common,
     resource: z.literal("expenses"),
     category: title.optional(),
+    compareTo: period.optional(),
   }),
 ]);
 export type Query = z.infer<typeof query>;
-export const command = z.union([query, action]);
+export const follow = z.strictObject({
+  kind: z.literal("follow"),
+  language: common.language,
+  period: period.optional(),
+  compareTo: period.optional(),
+  category: title.nullable().optional(),
+  keyword: title.nullable().optional(),
+  status: z
+    .enum(["pending", "completed", "upcoming", "overdue", "all"])
+    .optional(),
+});
+export const command = z.union([query, follow, action]);
 export class Fault extends Error {
   constructor(
     public status: number,

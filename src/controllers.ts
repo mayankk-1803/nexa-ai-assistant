@@ -3,7 +3,7 @@ import { z } from "zod";
 import { action, entry, kind, Fault } from "./schema.js";
 import { db, entries, claim } from "./repositories.js";
 import { execute, interpret } from "./services.js";
-import { answer } from "./queries.js";
+import { converse } from "./memory.js";
 const uuid = z.uuid();
 export const list: RequestHandler = async (req, res) => {
   res.json(
@@ -39,6 +39,18 @@ export const remove: RequestHandler = async (req, res) => {
   res.sendStatus(204);
 };
 export const preview: RequestHandler = async (req, res) => {
+  if (
+    req.path === "/commands" &&
+    typeof req.body?.text === "string" &&
+    /^(?:yes|ok(?:ay)?|confirm(?: it)?|approve(?: it)?|do it|go ahead|haan|han|हाँ|हां|कर दो|kar do)[.!\s]*$/iu.test(
+      req.body.text.trim(),
+    )
+  ) {
+    throw new Fault(
+      422,
+      "Chat cannot approve actions. Review the proposal and use its confirmation endpoint.",
+    );
+  }
   const payload =
     req.path === "/actions"
       ? action.parse(req.body)
@@ -55,8 +67,8 @@ export const preview: RequestHandler = async (req, res) => {
               .strictObject({ text: z.string().trim().min(1).max(4000) })
               .parse(req.body).text,
           );
-  if (payload.kind === "query") {
-    res.json(await answer(payload));
+  if (payload.kind === "query" || payload.kind === "follow") {
+    res.json(await converse(payload, res.locals.session, res.locals.expires));
     return;
   }
   const row = await db.proposal.create({

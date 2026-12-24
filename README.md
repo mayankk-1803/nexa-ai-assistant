@@ -39,7 +39,15 @@ POST creates (201). GET lists newest first, 50 per page with ?skip=50 for the se
 
 POST /commands with {"text":"Kal subah 9 baje dentist ki yaad dilana"} or POST /voice with raw audio/wav, audio/mpeg or audio/ogg up to 8 MB. Gemini receives that input. Default interpretation zone is Asia/Kolkata. No transcript is stored separately. Set GEMINI_API_KEY and an available GEMINI_MODEL in .env and restart. Check your provider's free quota and data handling before using sensitive input. No paid plan is required for local CRUD.
 
-Questions sent to /commands or /voice return 200 with a local answer. See the [query API and Postman examples](API.md). Gemini receives the instruction and schema. NEXA uses Prisma to retrieve records and formats the answer locally. No query history is saved.
+Questions sent to /commands or /voice return 200 with a local answer. See the [query API and Postman examples](API.md). Gemini receives the current instruction and schema. NEXA uses Prisma to retrieve records and formats the answer locally.
+
+#### Conversational memory
+
+Reuse the same Bearer token across turns. Try “How much did I spend this month?”, “Usme se Food par kitna kharch hua?” and “इसकी तुलना पिछले महीने से करो।” The last question compares this month's Food spending with last month's. Redis stores one validated query per session. The API sends no past turns, database results or calculated totals to Gemini. The current text or audio still goes to the provider, so keep credentials out of prompts.
+
+Set MEMORY_TTL_SECONDS in .env and restart to change the default 1800 seconds (allowed 1–86400). Each successful read refreshes the timer, capped by the session's remaining lifetime. Authentication still lasts one hour. DELETE /api/v1/memory clears just this login's context. Logout also clears it. Redis uses the same local host and port as BullMQ with its own client and key prefix. Redis persistence may retain historical bytes in append-only files or backups after logical expiry. Protect the local volume.
+
+Run `npm.cmd run postman -- --memory` or run **Conversational Memory** in Postman with a private ownerKey. This uses two test sessions and five live Gemini requests. With the API running, `node_modules\.bin\tsx.cmd test/session-memory.ts` verifies the configured Redis TTL, clearing, logout and expired sessions without provider calls. The database test below also checks contextual expense comparisons, actual key expiration and unchanged PostgreSQL snapshots.
 
 POST /actions accepts a structured write without Gemini. For example {"kind":"notes","title":"Shopping","body":"Buy rice"}. Write proposals return 202 with id, expires and payload. Review the exact payload, including destinations and times. To approve, POST /actions/{id}/confirm with {"confirm":true} using the same session within five minutes. To reject, let it expire. The server consumes approval before execution. If execution fails, check the target before creating another proposal. Direct CRUD writes are immediate.
 

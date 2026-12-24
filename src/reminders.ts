@@ -1,10 +1,7 @@
 import { Queue, Worker } from "bullmq";
 import { db } from "./repositories.js";
 import { log } from "./middleware.js";
-const connection = {
-  host: "127.0.0.1",
-  port: Number(process.env.REDIS_PORT || 6380),
-};
+import { connection } from "./redis.js";
 export const queue = new Queue("nexa", { connection });
 export async function tick() {
   const now = new Date();

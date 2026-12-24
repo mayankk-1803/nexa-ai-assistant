@@ -2001,6 +2001,407 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Conversational Memory",
+      "description": "Run in order with a private ownerKey. Uses two sessions and live Gemini. No writes to personal records.",
+      "item": [
+        {
+          "name": "Protected memory",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/v1/memory",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Protected memory\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login chatA",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"key\":\"{{ownerKey}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Login chatA\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.variables.set(\"chatA\",pm.response.json().token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login chatB",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"key\":\"{{ownerKey}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Login chatB\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.variables.set(\"chatB\",pm.response.json().token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "English spending",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chatA}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"How much did I spend this month?\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"English spending\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b=pm.response.json();",
+                  "  pm.expect(b.type).to.eql(\"query\"); pm.expect(b.query.resource).to.eql(\"expenses\");",
+                  "  pm.expect(b.query.language).to.eql(\"en\");",
+                  "  pm.expect(b.query.period).to.eql(\"month\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Session isolation",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chatB}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Compare it with last month.\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Session isolation\", () => {",
+                  "  pm.response.to.have.status(422);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hinglish category",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chatA}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Usme se Food par kitna kharch hua?\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Hinglish category\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b=pm.response.json();",
+                  "  pm.expect(b.type).to.eql(\"query\"); pm.expect(b.query.resource).to.eql(\"expenses\");",
+                  "  pm.expect(b.query.language).to.eql(\"hinglish\");",
+                  "  pm.expect(b.query.period).to.eql(\"month\"); pm.expect(b.query.category.toLowerCase()).to.eql(\"food\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hindi comparison",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chatA}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"इसकी तुलना पिछले महीने से करो।\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Hindi comparison\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b=pm.response.json();",
+                  "  pm.expect(b.type).to.eql(\"query\"); pm.expect(b.query.resource).to.eql(\"expenses\");",
+                  "  pm.expect(b.query.language).to.eql(\"hi\");",
+                  "  pm.expect(b.query.period).to.eql(\"month\"); pm.expect(b.query.category.toLowerCase()).to.eql(\"food\"); pm.expect(b.query.compareTo).to.eql(\"lastMonth\");",
+                  "  pm.expect(b.comparison.differenceMinor).to.eql(b.totalMinor-b.comparison.totalMinor);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clear context",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/api/v1/memory",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chatA}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Clear context\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No context after clear",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chatA}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Compare it with last month.\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"No context after clear\", () => {",
+                  "  pm.response.to.have.status(422);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout A",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/logout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chatA}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Logout A\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revoked session",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chatA}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Compare it with last month.\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Revoked session\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout B",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/logout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chatB}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Logout B\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

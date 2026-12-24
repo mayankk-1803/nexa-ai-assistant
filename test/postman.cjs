@@ -2,8 +2,13 @@ require("dotenv/config");
 const newman = require("newman");
 const collection = require("../postman.json");
 const queries = process.argv.includes("--queries");
-const live = queries || process.argv.includes("--gemini");
-const folder = queries ? "AI Queries" : "Gemini live";
+const memory = process.argv.includes("--memory");
+const live = memory || queries || process.argv.includes("--gemini");
+const folder = memory
+  ? "Conversational Memory"
+  : queries
+    ? "AI Queries"
+    : "Gemini live";
 collection.item = collection.item.filter((item) =>
   live ? item.name === folder : !item.item,
 );
@@ -22,7 +27,7 @@ newman
         console.error(failure.source.name, failure.error.name);
       if (
         failures.length ||
-        stats.assertions.total < (queries ? 7 : live ? 20 : 42)
+        stats.assertions.total < (memory ? 12 : queries ? 7 : live ? 20 : 42)
       )
         process.exitCode = 1;
     },

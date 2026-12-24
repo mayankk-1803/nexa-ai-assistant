@@ -1,4 +1,4 @@
-import type { Query } from "./schema.js";
+import { Fault, type Query } from "./schema.js";
 import { readEntries, spending } from "./repositories.js";
 
 const day = 86400000;
@@ -57,8 +57,49 @@ export async function answer(q: Query, now = new Date()) {
     "Koi matching record nahi mila.",
   );
   if (q.resource === "expenses") {
-    const totals = await spending(range, q.category);
+    const baseline = q.compareTo ? bounds(q.compareTo, now) : undefined;
+    if (
+      q.compareTo &&
+      (!range ||
+        !baseline ||
+        (range.gte.getTime() === baseline.gte.getTime() &&
+          range.lt.getTime() === baseline.lt.getTime()))
+    )
+      throw new Fault(422, "Choose two different expense periods to compare.");
+    const { baselineMinor, ...totals } = await spending(
+      range,
+      q.category,
+      baseline,
+    );
     const amount = money.format(totals.totalMinor / 100);
+    if (baseline && baselineMinor !== undefined) {
+      const differenceMinor = totals.totalMinor - baselineMinor;
+      const diff = money.format(Math.abs(differenceMinor) / 100);
+      const from = money.format(baselineMinor / 100);
+      const delta =
+        differenceMinor === 0
+          ? say("no change", "कोई बदलाव नहीं", "koi badlav nahi")
+          : diff +
+            " " +
+            (differenceMinor > 0
+              ? say("more", "अधिक", "zyada")
+              : say("less", "कम", "kam"));
+      const message = say(
+        `You spent ${amount} versus ${from} (${delta}).`,
+        `आपने ${from} की तुलना में ${amount} खर्च किए (${delta})।`,
+        `Aapne ${from} ke mukable ${amount} kharch kiye (${delta}).`,
+      );
+      return {
+        ...base,
+        ...totals,
+        message,
+        comparison: {
+          range: baseline,
+          totalMinor: baselineMinor,
+          differenceMinor,
+        },
+      };
+    }
     const categories = totals.categories
       .map((c) => c.category + " " + money.format(c.amountMinor / 100))
       .join(", ");

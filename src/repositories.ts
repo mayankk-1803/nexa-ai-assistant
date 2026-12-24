@@ -59,7 +59,11 @@ export function readEntries(
     take: 51,
   });
 }
-export async function spending(range: Range, category?: string) {
+export async function spending(
+  range: Range,
+  category?: string,
+  baseline?: Range,
+) {
   const where: Prisma.EntryWhereInput = {
     kind: "expenses",
     currency: "INR",
@@ -74,7 +78,7 @@ export async function spending(range: Range, category?: string) {
     _sum: { amountMinor: true },
     _count: true,
   });
-  const [groups, items] = await db.$transaction(
+  const [groups, items, comparison] = await db.$transaction(
     [
       aggregate,
       db.entry.findMany({
@@ -88,6 +92,12 @@ export async function spending(range: Range, category?: string) {
         },
         orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         take: 50,
+      }),
+      db.entry.aggregate({
+        where: baseline
+          ? { ...where, createdAt: baseline }
+          : { id: { in: [] } },
+        _sum: { amountMinor: true },
       }),
     ],
     { isolationLevel: "RepeatableRead" },
@@ -104,10 +114,12 @@ export async function spending(range: Range, category?: string) {
     totalMinor += row._sum.amountMinor ?? 0;
     count += row._count;
   }
-  if (!Number.isSafeInteger(totalMinor))
+  const baselineMinor = comparison._sum.amountMinor ?? 0;
+  if (!Number.isSafeInteger(totalMinor) || !Number.isSafeInteger(baselineMinor))
     throw new Fault(422, "Please select a shorter expense period.");
   return {
     currency: "INR",
+    ...(baseline ? { baselineMinor } : {}),
     items,
     hasMore: count > items.length,
     totalMinor,

@@ -25,13 +25,13 @@ export const authenticate: RequestHandler = async (req, res, next) => {
     /^Bearer ([a-f0-9]{64})$/,
   )?.[1];
   const hash = token && digest(token).toString("hex");
-  if (
-    !hash ||
-    !(await db.session.findFirst({
+  const session =
+    hash &&
+    (await db.session.findFirst({
       where: { hash, expires: { gt: new Date() } },
-    }))
-  )
-    throw new Fault(401, "Unauthorized");
+    }));
+  if (!session) throw new Fault(401, "Unauthorized");
+  res.locals.expires = session.expires;
   res.locals.session = hash;
   next();
 };
@@ -52,16 +52,14 @@ export const errors: ErrorRequestHandler = (err, req, res, next) => {
           : 500;
   if (status >= 500)
     log.error({ status, type: err.name, code: err.code }, "Request failed");
-  res
-    .status(status)
-    .json({
-      error:
-        err instanceof Fault
-          ? err.message
-          : status === 404
-            ? "Not found"
-            : status === 500
-              ? "Internal error"
-              : "Invalid request",
-    });
+  res.status(status).json({
+    error:
+      err instanceof Fault
+        ? err.message
+        : status === 404
+          ? "Not found"
+          : status === 500
+            ? "Internal error"
+            : "Invalid request",
+  });
 };

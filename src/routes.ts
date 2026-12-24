@@ -5,6 +5,7 @@ import * as c from "./controllers.js";
 import { authenticate, login, log, errors } from "./middleware.js";
 import { db } from "./repositories.js";
 import { queue } from "./reminders.js";
+import { clearMemory } from "./memory.js";
 export const app = express();
 app.use(
   helmet(),
@@ -38,8 +39,13 @@ const api = express.Router();
 app.use("/api/v1", api);
 api.post("/login", rateLimit({ windowMs: 60000, limit: 8 }), login);
 api.use(authenticate);
+api.delete("/memory", async (req, res) => {
+  await clearMemory(res.locals.session);
+  res.sendStatus(204);
+});
 api.post("/logout", async (req, res) => {
   await db.session.deleteMany({ where: { hash: res.locals.session } });
+  await clearMemory(res.locals.session);
   res.sendStatus(204);
 });
 api.get("/inbox", async (req, res) => {
