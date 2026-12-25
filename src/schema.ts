@@ -42,7 +42,7 @@ export const action = z.union([
   entry,
   z.strictObject({
     kind: z.literal("email"),
-    to: z.email().regex(/^[\x21-\x7e]+$/),
+    to: z.union([z.literal("me"), z.email().regex(/^[\x21-\x7e]+$/)]),
     subject: title.regex(/^[^\r\n]+$/),
     body,
   }),
@@ -50,6 +50,8 @@ export const action = z.union([
     .strictObject({ kind: z.literal("event"), title, start: dueAt, end: dueAt })
     .refine((v) => Date.parse(v.end) > Date.parse(v.start)),
   z.strictObject({ kind: z.literal("drive"), title, body }),
+  z.strictObject({ kind: z.literal("folder"), title }),
+  z.strictObject({ kind: z.literal("spreadsheet"), title }),
   z.strictObject({
     kind: z.literal("sheet"),
     spreadsheetId: z.string().regex(/^[\w-]+$/),

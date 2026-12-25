@@ -47,7 +47,7 @@ Reuse the same Bearer token across turns. Try “How much did I spend this month
 
 Set MEMORY_TTL_SECONDS in .env and restart to change the default 1800 seconds (allowed 1–86400). Each successful read refreshes the timer, capped by the session's remaining lifetime. Authentication still lasts one hour. DELETE /api/v1/memory clears just this login's context. Logout also clears it. Redis uses the same local host and port as BullMQ with its own client and key prefix. Redis persistence may retain historical bytes in append-only files or backups after logical expiry. Protect the local volume.
 
-Run `npm.cmd run postman -- --memory` or run **Conversational Memory** in Postman with a private ownerKey. This uses two test sessions and five live Gemini requests. With the API running, `node_modules\.bin\tsx.cmd test/session-memory.ts` verifies the configured Redis TTL, clearing, logout and expired sessions without provider calls. The database test below also checks contextual expense comparisons, actual key expiration and unchanged PostgreSQL snapshots.
+Run `npm.cmd run postman -- --memory` or run **Conversational Memory** in Postman with a private ownerKey. This uses two test sessions. Simple English and Hindi pronoun comparisons are resolved locally so a missing topic cannot become an unrelated query. Other requests use Gemini. With the API running, `node_modules\.bin\tsx.cmd test/session-memory.ts` verifies the configured Redis TTL, clearing, logout and expired sessions without provider calls. The database test below also checks contextual expense comparisons, actual key expiration and unchanged PostgreSQL snapshots.
 
 POST /actions accepts a structured write without Gemini. For example {"kind":"notes","title":"Shopping","body":"Buy rice"}. Write proposals return 202 with id, expires and payload. Review the exact payload, including destinations and times. To approve, POST /actions/{id}/confirm with {"confirm":true} using the same session within five minutes. To reject, let it expire. Local record changes and their approval are committed together. External actions consume approval before execution. If execution fails, check the target before creating another proposal. Direct CRUD writes are immediate.
 
@@ -66,14 +66,18 @@ Run `npm.cmd run postman -- --queries` for live reads and `npm.cmd run postman -
 | Additional kind | Fields | Operation |
 |---|---|---|
 | email | to, subject, body | Send plain text via Gmail |
+| folder | title | Create a Drive folder |
+| spreadsheet | title | Create a blank Google spreadsheet |
 | event | title, start, end | Insert primary calendar event |
 | drive | title, body | Upload text file |
 | sheet | spreadsheetId, values (array of strings) | Append RAW cells to first sheet |
 | workflow | body | POST id and body to configured n8n webhook |
 
-Enable the corresponding Google APIs in your project. Use your own OAuth client with offline consent for the owner. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN. Request only scopes needed under https://www.googleapis.com/auth/ — gmail.send, calendar.events, drive.file and spreadsheets. There is no browser consent flow in this backend. Never send a refresh token in an API request to NEXA.
+For a Google OAuth Web application client register exactly `http://127.0.0.1:3100/api/v1/oauth/google/callback`. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env. GOOGLE_REDIRECT_URI defaults to that callback on PORT. Leave GOOGLE_REFRESH_TOKEN empty for browser authorization. Restart NEXA and send an authenticated POST /api/v1/oauth/google/start with `{"scopes":["drive.file"]}`. Allowed scopes are gmail.send, calendar.events, drive.file and spreadsheets. Request only what you use. Open the private, single-use URL in the same computer's browser and approve within ten minutes. The callback uses PKCE and verifies the original session and browser. The refresh token is encrypted in .google-oauth.local using the existing OWNER_KEY and Google client ID. Protect this file and .env. To reconnect, revoke the old grant and securely archive the token file first. A manually configured GOOGLE_REFRESH_TOKEN remains supported instead.
 
 Optional local n8n setup uses `docker compose --profile automation up -d n8n`. Open http://127.0.0.1:5678, initialize the owner, and create a POST Webhook with path nexa, Header Auth using X-Nexa-Token and a random secret matching N8N_TOKEN. Connect the desired nodes, publish, and set N8N_WEBHOOK_URL=http://127.0.0.1:5678/webhook/nexa. Treat request body.body as untrusted text and deduplicate by body.id. Restart NEXA after .env changes. No external actions run on installation.
+
+See [Workspace testing](API.md#google-workspace-previews) for the preview-only Postman folder, self-addressed email, token status and explicit confirmation procedure. Run `npm.cmd run postman -- --workspace` to test previews without executing Google writes.
 
 ### Errors and operations
 

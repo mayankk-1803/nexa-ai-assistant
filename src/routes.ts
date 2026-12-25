@@ -6,6 +6,12 @@ import { authenticate, login, log, errors } from "./middleware.js";
 import { db } from "./repositories.js";
 import { queue } from "./reminders.js";
 import { clearMemory } from "./memory.js";
+import {
+  startGoogle,
+  authorizeGoogle,
+  callbackGoogle,
+  callbackPath,
+} from "./googleOAuth.js";
 export const app = express();
 app.use(
   helmet(),
@@ -38,7 +44,11 @@ app.get("/health", async (req, res) => {
 const api = express.Router();
 app.use("/api/v1", api);
 api.post("/login", rateLimit({ windowMs: 60000, limit: 8 }), login);
+api.get("/oauth/google/authorize", authorizeGoogle);
+api.get(callbackPath, callbackGoogle);
 api.use(authenticate);
+api.post("/oauth/google/start", startGoogle);
+api.get("/google/status", c.workspaceStatus);
 api.delete("/memory", async (req, res) => {
   await clearMemory(res.locals.session);
   res.sendStatus(204);

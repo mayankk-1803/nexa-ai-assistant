@@ -4,14 +4,22 @@ const collection = require("../postman.json");
 const queries = process.argv.includes("--queries");
 const memory = process.argv.includes("--memory");
 const records = process.argv.includes("--records");
-const live = records || memory || queries || process.argv.includes("--gemini");
-const folder = records
-  ? "Intelligent Record Management"
-  : memory
-    ? "Conversational Memory"
-    : queries
-      ? "AI Queries"
-      : "Gemini live";
+const workspace = process.argv.includes("--workspace");
+const live =
+  workspace ||
+  records ||
+  memory ||
+  queries ||
+  process.argv.includes("--gemini");
+const folder = workspace
+  ? "Google Workspace"
+  : records
+    ? "Intelligent Record Management"
+    : memory
+      ? "Conversational Memory"
+      : queries
+        ? "AI Queries"
+        : "Gemini live";
 collection.item = collection.item.filter((item) =>
   live ? item.name === folder : !item.item,
 );
@@ -31,7 +39,17 @@ newman
       if (
         failures.length ||
         stats.assertions.total <
-          (records ? 20 : memory ? 12 : queries ? 7 : live ? 20 : 42)
+          (workspace
+            ? 12
+            : records
+              ? 20
+              : memory
+                ? 12
+                : queries
+                  ? 7
+                  : live
+                    ? 20
+                    : 42)
       )
         process.exitCode = 1;
     },

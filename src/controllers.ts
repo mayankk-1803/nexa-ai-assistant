@@ -2,9 +2,12 @@ import type { RequestHandler } from "express";
 import { z } from "zod";
 import { action, entry, kind, Fault, modify } from "./schema.js";
 import { db, entries } from "./repositories.js";
-import { interpret } from "./services.js";
+import { interpret, ownGoogleEmail, googleStatus } from "./services.js";
 import { previewEdit, confirmAction, normalize } from "./management.js";
 import { converse } from "./memory.js";
+export const workspaceStatus: RequestHandler = async (req, res) => {
+  res.json(await googleStatus());
+};
 const uuid = z.uuid();
 export const list: RequestHandler = async (req, res) => {
   res.json(
@@ -82,6 +85,12 @@ export const preview: RequestHandler = async (req, res) => {
       422,
       "Supply the exact record ID or select a position from your list.",
     );
+  }
+  if (payload.kind === "email" && payload.to === "me") {
+    payload.to = z
+      .email()
+      .regex(/^[\x21-\x7e]+$/)
+      .parse(await ownGoogleEmail());
   }
   const proposed =
     payload.kind === "modify"

@@ -153,3 +153,103 @@ A write such as {"text":"Create a task to buy milk"} returns 202 with id, payloa
 | 429 | Gemini quota or request limit reached. Wait before retrying. |
 | 502 | Provider rejected the request |
 | 503 | Missing configuration, rejected provider credentials, unavailable model, network timeout or provider outage. Check the sanitized error message. |
+
+## Google Workspace previews
+
+The local base URL is `http://127.0.0.1:3100/api/v1`. A NEXA session authorizes requests to the local server. The server alone uses Google tokens. Use Postman's private local variables. Never share the login response, access tokens, resolved email address or approval URLs.
+
+### Preview-only collection run
+
+1. Import postman.json. Set the private environment variable `ownerKey` from OWNER_KEY in .env. Keep the collection base at `http://127.0.0.1:3100`.
+2. Run the **Google Workspace** folder in order or use `npm.cmd run postman -- --workspace`. It checks unauthenticated access, logs in, refreshes Google access, checks scopes, previews each operation twice (structured and Gemini), then logs out. It has no external confirmation requests. It uses four live Gemini calls. Running the folder never sends mail or creates Google records.
+3. Inspect the 202 responses. These are temporary local PostgreSQL proposals. Logging out prevents confirming them. If quota is limited, use the individual structured previews instead.
+
+### Manual testing and separate approval
+
+1. POST `http://127.0.0.1:3100/api/v1/login` with `Content-Type: application/json` and `{"key":"{{ownerKey}}"}`. Save the returned NEXA token privately as `workspaceToken` for individual requests. Do not enter the Google key, client secret or refresh token.
+2. For every request below set `Authorization: Bearer {{workspaceToken}}` and for JSON set `Content-Type: application/json`. In Postman's Bearer Token field use only `{{workspaceToken}}`.
+3. GET `http://127.0.0.1:3100/api/v1/google/status` with no body. The API obtains fresh access from the stored refresh token. A 200 includes connected, expiresInSeconds and scopes. This verifies authorization only. Individual API enablement, account restrictions and write permissions can still affect a live operation.
+4. Pick one request below. Use POST `http://127.0.0.1:3100/api/v1/actions` for structured requests or POST `http://127.0.0.1:3100/api/v1/commands` for Gemini. Each request creates a distinct preview, even if the action is identical. Do not approve both copies.
+5. Review the returned id, expires and payload. Stop here for a dry run. Only if you explicitly want to perform that specific write, send POST `http://127.0.0.1:3100/api/v1/actions/{{proposalId}}/confirm` with the selected proposal ID, same login and `{"confirm":true}` within five minutes. This immediately performs the real Google operation. A successful response includes accepted and the provider ID when available. A consumed, expired or wrong-session proposal returns 409. Check Google before retrying any provider failure. Proposals are single use.
+6. POST `http://127.0.0.1:3100/api/v1/logout` with the same token and no body to end the session.
+
+### Request bodies
+
+The first body under each operation is for /actions. The second is the equivalent /commands input. The event is a sample 30-minute slot on the primary calendar at 10 AM IST on 7 January 2030 with no guests. The folder and blank spreadsheet are independent and both are created in My Drive's root. The spreadsheet does not populate or export expenses. Gmail's me alias looks up the connected account via Drive about.user.emailAddress at preview time. Check the resolved address before approving. There is no Gmail draft creation.
+
+#### Gmail self-test
+
+```json
+{
+  "kind": "email",
+  "to": "me",
+  "subject": "NEXA Integration Test",
+  "body": "This is a test email from NEXA to my connected Google account."
+}
+```
+
+```json
+{
+  "text": "Send an email to myself with subject \"NEXA Integration Test\" and body \"This is a test email from NEXA to my connected Google account.\""
+}
+```
+
+#### Calendar event
+
+```json
+{
+  "kind": "event",
+  "title": "NEXA Integration Test",
+  "start": "2030-01-07T10:00:00+05:30",
+  "end": "2030-01-07T10:30:00+05:30"
+}
+```
+
+```json
+{
+  "text": "Create a Google Calendar event titled \"NEXA Integration Test\" on 7 January 2030 from 10:00 AM to 10:30 AM India time."
+}
+```
+
+#### Drive folder
+
+```json
+{
+  "kind": "folder",
+  "title": "NEXA"
+}
+```
+
+```json
+{
+  "text": "Create a Google Drive folder named \"NEXA\"."
+}
+```
+
+#### Google spreadsheet
+
+```json
+{
+  "kind": "spreadsheet",
+  "title": "NEXA Expense Tracker"
+}
+```
+
+```json
+{
+  "text": "Create a new blank Google spreadsheet titled \"NEXA Expense Tracker\"."
+}
+```
+
+### Scopes and existing adapters
+
+All Google writes use the shared confirmation route. There are no separate Gmail, Calendar, Drive or Sheets write routes. Existing `{"kind":"drive","title":"Example.txt","body":"Sample"}` uploads a text file. Existing `{"kind":"sheet","spreadsheetId":"<id>","values":["Sample","100"]}` appends a RAW row to an existing spreadsheet. The folder and spreadsheet operations above create new resources.
+
+| Scope | Access and NEXA limitations |
+|---|---|
+| [gmail.send](https://developers.google.com/workspace/gmail/api/auth/scopes) | Send only. No inbox reading, message verification or draft management. |
+| [calendar.events](https://developers.google.com/workspace/calendar/api/auth) | View and edit events on accessible calendars. NEXA creates events on the primary calendar. |
+| [drive.file](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) | Create files and work with app-authorized files. No general Drive inventory. |
+| [spreadsheets](https://developers.google.com/workspace/sheets/api/scopes) | Broad spreadsheet access subject to the account's permissions. There is no file discovery through the Sheets API. |
+
+The refresh grant is AES-256-GCM encrypted in .google-oauth.local when using the browser flow. Protect .env and the encrypted file together. Google access is refreshed before each provider request, without storing access tokens in Postman. A revoked or expired grant needs reconnection.

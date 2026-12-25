@@ -3102,6 +3102,478 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Google Workspace",
+      "description": "Preview only. Run in order with private ownerKey. All proposals expire within five minutes and logout ends this test session. For manual review use a separate login and set workspaceToken locally. No confirmation request is included.",
+      "item": [
+        {
+          "name": "Status requires login",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/v1/google/status",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status requires login\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace login",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"key\": \"{{ownerKey}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Workspace login\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.variables.set(\"workspaceToken\",pm.response.json().token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh and inspect scopes",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/api/v1/google/status",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workspaceToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh and inspect scopes\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b=pm.response.json();",
+                  "  pm.expect(b.connected).to.eql(true); pm.expect(b.scopes).to.include.members([\"gmail.send\",\"calendar.events\",\"drive.file\",\"spreadsheets\"]);",
+                  "  pm.expect(b).not.to.have.property(\"access_token\"); pm.expect(b).not.to.have.property(\"refresh_token\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Structured email preview",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workspaceToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"email\",\n  \"to\": \"me\",\n  \"subject\": \"NEXA Integration Test\",\n  \"body\": \"This is a test email from NEXA to my connected Google account.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Structured email preview\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,expires,payload:p}=pm.response.json();",
+                  "  pm.expect(id).to.be.a(\"string\");pm.expect(Date.parse(expires)).to.be.above(Date.now());",
+                  "  pm.expect(p.kind).to.eql(\"email\");",
+                  "  pm.expect(typeof p.to===\"string\" && p.to.includes(\"@\")).to.eql(true);",
+                  "  pm.expect(p.subject).to.eql(\"NEXA Integration Test\");",
+                  "  pm.expect(p.body).to.eql(\"This is a test email from NEXA to my connected Google account.\");",
+                  "  pm.variables.set(\"selfAddress\",p.to);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Structured event preview",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workspaceToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"event\",\n  \"title\": \"NEXA Integration Test\",\n  \"start\": \"2030-01-07T10:00:00+05:30\",\n  \"end\": \"2030-01-07T10:30:00+05:30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Structured event preview\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,expires,payload:p}=pm.response.json();",
+                  "  pm.expect(id).to.be.a(\"string\");pm.expect(Date.parse(expires)).to.be.above(Date.now());",
+                  "  pm.expect(p.kind).to.eql(\"event\");",
+                  "  pm.expect(p.title).to.eql(\"NEXA Integration Test\");",
+                  "  pm.expect(Date.parse(p.start)).to.eql(Date.parse(\"2030-01-07T10:00:00+05:30\"));",
+                  "  pm.expect(Date.parse(p.end)).to.eql(Date.parse(\"2030-01-07T10:30:00+05:30\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Structured folder preview",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workspaceToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"folder\",\n  \"title\": \"NEXA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Structured folder preview\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,expires,payload:p}=pm.response.json();",
+                  "  pm.expect(id).to.be.a(\"string\");pm.expect(Date.parse(expires)).to.be.above(Date.now());",
+                  "  pm.expect(p.kind).to.eql(\"folder\");",
+                  "  pm.expect(p.title).to.eql(\"NEXA\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Structured spreadsheet preview",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/actions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workspaceToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"spreadsheet\",\n  \"title\": \"NEXA Expense Tracker\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Structured spreadsheet preview\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,expires,payload:p}=pm.response.json();",
+                  "  pm.expect(id).to.be.a(\"string\");pm.expect(Date.parse(expires)).to.be.above(Date.now());",
+                  "  pm.expect(p.kind).to.eql(\"spreadsheet\");",
+                  "  pm.expect(p.title).to.eql(\"NEXA Expense Tracker\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gemini email preview",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workspaceToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Send an email to myself with subject \\\"NEXA Integration Test\\\" and body \\\"This is a test email from NEXA to my connected Google account.\\\"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Gemini email preview\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,expires,payload:p}=pm.response.json();",
+                  "  pm.expect(id).to.be.a(\"string\");pm.expect(Date.parse(expires)).to.be.above(Date.now());",
+                  "  pm.expect(p.kind).to.eql(\"email\");",
+                  "  pm.expect(typeof p.to===\"string\" && p.to.includes(\"@\")).to.eql(true);",
+                  "  pm.expect(p.subject).to.eql(\"NEXA Integration Test\");",
+                  "  pm.expect(p.body).to.eql(\"This is a test email from NEXA to my connected Google account.\");",
+                  "  pm.expect(p.to===pm.variables.get(\"selfAddress\") || !pm.variables.get(\"selfAddress\")).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gemini event preview",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workspaceToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Create a Google Calendar event titled \\\"NEXA Integration Test\\\" on 7 January 2030 from 10:00 AM to 10:30 AM India time.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Gemini event preview\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,expires,payload:p}=pm.response.json();",
+                  "  pm.expect(id).to.be.a(\"string\");pm.expect(Date.parse(expires)).to.be.above(Date.now());",
+                  "  pm.expect(p.kind).to.eql(\"event\");",
+                  "  pm.expect(p.title).to.eql(\"NEXA Integration Test\");",
+                  "  pm.expect(Date.parse(p.start)).to.eql(Date.parse(\"2030-01-07T10:00:00+05:30\"));",
+                  "  pm.expect(Date.parse(p.end)).to.eql(Date.parse(\"2030-01-07T10:30:00+05:30\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gemini folder preview",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workspaceToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Create a Google Drive folder named \\\"NEXA\\\".\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Gemini folder preview\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,expires,payload:p}=pm.response.json();",
+                  "  pm.expect(id).to.be.a(\"string\");pm.expect(Date.parse(expires)).to.be.above(Date.now());",
+                  "  pm.expect(p.kind).to.eql(\"folder\");",
+                  "  pm.expect(p.title).to.eql(\"NEXA\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gemini spreadsheet preview",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/commands",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workspaceToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Create a new blank Google spreadsheet titled \\\"NEXA Expense Tracker\\\".\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Gemini spreadsheet preview\", () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  const {id,expires,payload:p}=pm.response.json();",
+                  "  pm.expect(id).to.be.a(\"string\");pm.expect(Date.parse(expires)).to.be.above(Date.now());",
+                  "  pm.expect(p.kind).to.eql(\"spreadsheet\");",
+                  "  pm.expect(p.title).to.eql(\"NEXA Expense Tracker\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "End preview session",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/api/v1/logout",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workspaceToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"End preview session\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }
