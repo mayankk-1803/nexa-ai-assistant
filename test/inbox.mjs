@@ -21,7 +21,7 @@ try {
   id = (
     await call("reminders", "POST", {
       title: "NEXA scan test",
-      dueAt: new Date().toISOString(),
+      dueAt: new Date(Date.now() + 3000).toISOString(),
     })
   ).id;
   for (let i = 0; i < 25; i++) {

@@ -1,6 +1,35 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { interpret, execute } from "../src/services.js";
+test("n8n only sends confirmed action data to the local production webhook", async (t) => {
+  const url = "http://127.0.0.1:5678/webhook/nexa";
+  const token = "a".repeat(64);
+  Object.assign(process.env, { N8N_WEBHOOK_URL: url, N8N_TOKEN: token });
+  const mock = t.mock.method(
+    globalThis,
+    "fetch",
+    async (target: string, init: RequestInit) => {
+      assert.equal(target, url);
+      assert.equal(init.method, "POST");
+      assert.equal(init.redirect, "error");
+      assert.equal(new Headers(init.headers).get("x-nexa-token"), token);
+      assert.deepEqual(JSON.parse(String(init.body)), {
+        id: "test-id",
+        body: "local test",
+      });
+      return new Response(null, { status: 204 });
+    },
+  );
+  const send = () =>
+    execute({ kind: "workflow", body: "local test" }, "test-id");
+  await send();
+  process.env.N8N_WEBHOOK_URL = "https://example.invalid/webhook/nexa";
+  await assert.rejects(send(), /local n8n/);
+  process.env.N8N_WEBHOOK_URL = url;
+  process.env.N8N_TOKEN = "short";
+  await assert.rejects(send(), /local n8n/);
+  assert.equal(mock.mock.callCount(), 1);
+});
 test("pronoun-only comparisons always require prior session context", async (t) => {
   const provider = t.mock.method(globalThis, "fetch", async () => {
     throw Error("unexpected provider call");
@@ -69,7 +98,7 @@ test("external actions only target configured services", async (t) => {
     GOOGLE_CLIENT_SECRET: "test",
     GOOGLE_REFRESH_TOKEN: "test",
     N8N_WEBHOOK_URL: "http://127.0.0.1:5678/webhook/nexa",
-    N8N_TOKEN: "test",
+    N8N_TOKEN: "a".repeat(64),
   });
   const urls: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: string) => {

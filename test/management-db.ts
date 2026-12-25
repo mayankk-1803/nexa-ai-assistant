@@ -158,7 +158,7 @@ try {
     "Verified CRUD, ordinal identity after insertion, ambiguity, invalid IDs, isolation, replay, race, expiry, stale previews and audit.",
   );
   assert.ok(await queue.getJobScheduler("due"));
-  const first = new Date(Date.now() - 60000).toISOString();
+  const first = new Date(Date.now() + 5000).toISOString();
   const rule = {
     kind: "reminders",
     title: tag,
@@ -171,6 +171,7 @@ try {
     await wait(1000);
   const delivered = await get(r.id);
   assert.ok(delivered.notifiedAt);
+  assert.ok(delivered.notifiedAt.getTime() >= Date.parse(first));
   assert.equal(delivered.dueAt!.getTime(), Date.parse(first) + 86400000);
   assert.equal(
     await db.recordAudit.count({ where: { entryId: r.id, action: "deliver" } }),

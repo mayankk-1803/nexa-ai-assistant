@@ -75,7 +75,47 @@ Run `npm.cmd run postman -- --queries` for live reads and `npm.cmd run postman -
 
 For a Google OAuth Web application client register exactly `http://127.0.0.1:3100/api/v1/oauth/google/callback`. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env. GOOGLE_REDIRECT_URI defaults to that callback on PORT. Leave GOOGLE_REFRESH_TOKEN empty for browser authorization. Restart NEXA and send an authenticated POST /api/v1/oauth/google/start with `{"scopes":["drive.file"]}`. Allowed scopes are gmail.send, calendar.events, drive.file and spreadsheets. Request only what you use. Open the private, single-use URL in the same computer's browser and approve within ten minutes. The callback uses PKCE and verifies the original session and browser. The refresh token is encrypted in .google-oauth.local using the existing OWNER_KEY and Google client ID. Protect this file and .env. To reconnect, revoke the old grant and securely archive the token file first. A manually configured GOOGLE_REFRESH_TOKEN remains supported instead.
 
-Optional local n8n setup uses `docker compose --profile automation up -d n8n`. Open http://127.0.0.1:5678, initialize the owner, and create a POST Webhook with path nexa, Header Auth using X-Nexa-Token and a random secret matching N8N_TOKEN. Connect the desired nodes, publish, and set N8N_WEBHOOK_URL=http://127.0.0.1:5678/webhook/nexa. Treat request body.body as untrusted text and deduplicate by body.id. Restart NEXA after .env changes. No external actions run on installation.
+### Self-hosted n8n Community Edition
+
+The optional automation profile uses the official n8n 3.7.6 image pinned by digest. It has a separate Docker network, SQLite and an independent persistent volume. It does not use the PostgreSQL or Redis services. From the project directory in PowerShell, validate and start only n8n with
+
+```powershell
+docker compose --profile automation config --quiet
+docker compose --profile automation pull n8n
+docker compose --profile automation up -d --no-deps --wait n8n
+docker compose --profile automation ps
+curl.exe -fsS http://localhost:5678/healthz/readiness
+```
+
+Use `docker compose stop n8n` to stop just the dashboard. The restart policy is unless-stopped. Docker Desktop must be running. Do not use volume-removal commands. Avoid unredacted Compose configuration output because other services contain secrets.
+
+#### First login
+
+1. Open [http://localhost:5678](http://localhost:5678) on this Windows computer. Use localhost for the browser. Complete the initial setup promptly because the first person with local access can claim the owner account.
+2. In **Set up owner account**, enter your email, first name, last name and a new unique password meeting the displayed requirements. Save it in a password manager. No SMTP password reset service is configured.
+3. Review the agreement, leave optional announcements unchecked and click **Next**. Skip optional onboarding, cloud offers and license registration. No subscription or activation key is needed. Stop at the dashboard until ready to configure a local test.
+
+#### Configuration and security
+
+The host API uses two private .env settings. Fresh installs get both from setup.mjs. Never overwrite an existing .env. On existing installs populate any missing values and restart NEXA. Do not send these settings to Gemini or put the secret in Postman.
+
+| Variable | Value |
+|---|---|
+| N8N_WEBHOOK_URL | `http://127.0.0.1:5678/webhook/nexa` |
+| N8N_TOKEN | Independent random 32 bytes encoded as 64 lowercase hex characters |
+
+Compose sets DB_TYPE=sqlite, TZ and GENERIC_TIMEZONE to Asia/Kolkata, and the editor and webhook base URLs to localhost. Windows reaches n8n through the published IPv4 loopback port. Docker service names are not host URLs. No reverse connection to NEXA is required. Inside n8n, localhost means that container. Do not publish the NEXA API on all interfaces for this setup.
+
+n8n automatically generates its own encryption key under /home/node/.n8n using the persistent automation volume. Back up the entire volume securely while n8n is stopped, including config and database.sqlite. Losing the key makes saved credentials unreadable. The key protects credential values, not the entire SQLite database. No extra N8N_ENCRYPTION_KEY is needed. The host .env is not mounted. Workflow access to environment variables and n8n files is blocked. Community package installation and diagnostics are disabled. Execution payload retention is disabled. This is local HTTP only. Do not expose the dashboard via port forwarding, tunnels or public proxies.
+
+#### Local webhook test after owner signup
+
+1. In n8n create a new workflow with only a **Webhook** trigger. Choose POST, path `nexa`, **Header Auth** and a new credential. Set the header name to `X-Nexa-Token` and paste the private N8N_TOKEN value into the credential value field. Save the credential. Respond immediately with HTTP 200. Save and publish the workflow. Use the production path /webhook/nexa, not the temporary /webhook-test path. No downstream actions are needed.
+2. In Postman send POST `http://127.0.0.1:3100/api/v1/login` with JSON `{"key":"{{ownerKey}}"}`. Save the returned login token as a private local variable `token`.
+3. Set `Content-Type: application/json` and `Authorization: Bearer {{token}}`. POST `http://127.0.0.1:3100/api/v1/actions` with `{"kind":"workflow","body":"NEXA local webhook test"}`. Verify HTTP 202, inspect the preview and copy its id into `proposalId`. The preview does not contact n8n.
+4. Only when ready to trigger the local test, use the same session within five minutes. POST `http://127.0.0.1:3100/api/v1/actions/{{proposalId}}/confirm` with `{"confirm":true}`. NEXA sends the secret header and JSON containing id and body. The expected response from NEXA is HTTP 200 and `{"accepted":true}`. This confirms webhook acceptance only. An unpublished workflow or wrong credential will fail. Request a new proposal after checking any failure.
+
+Treat incoming body text as untrusted data. Use the proposal ID for deduplication before adding side effects. Do not write webhook headers to logs. No workflows are installed automatically.
 
 See [Workspace testing](API.md#google-workspace-previews) for the preview-only Postman folder, self-addressed email, token status and explicit confirmation procedure. Run `npm.cmd run postman -- --workspace` to test previews without executing Google writes.
 

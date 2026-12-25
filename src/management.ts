@@ -5,6 +5,7 @@ import { selected } from "./memory.js";
 import { bounds } from "./queries.js";
 import { action, entry, Fault, modify, recurrence } from "./schema.js";
 import { align, prepare } from "./schedule.js";
+import { futureUTC } from "./reminderTime.js";
 import { execute } from "./services.js";
 
 type Edit = z.infer<typeof modify>;
@@ -46,13 +47,15 @@ function fields(row: Entry): Data {
       };
   }
 }
-export function normalize(data: Data) {
-  if (data.kind === "reminders" && data.recurrence)
-    return {
-      ...data,
-      dueAt: align(new Date(data.dueAt), data.recurrence).toISOString(),
-    };
-  return data;
+export function normalize(data: Data): Data {
+  if (data.kind !== "reminders") return data;
+  const dueAt = futureUTC(data.dueAt);
+  return {
+    ...data,
+    dueAt: data.recurrence
+      ? align(new Date(dueAt), data.recurrence).toISOString()
+      : dueAt,
+  };
 }
 export function applyChanges(before: Data, edit: Edit) {
   if (edit.operation === "delete") return null;
@@ -71,7 +74,10 @@ export function applyChanges(before: Data, edit: Edit) {
   const next = { ...before, ...patch };
   const parsed = entry.safeParse(next);
   if (!parsed.success) throw new Fault(422, "Invalid fields for this record.");
-  const result = normalize(parsed.data);
+  const result =
+    patch.dueAt !== undefined || patch.recurrence !== undefined
+      ? normalize(parsed.data)
+      : parsed.data;
   if (JSON.stringify(result) === JSON.stringify(entry.parse(before)))
     throw new Fault(422, "No change requested.");
   return result;
@@ -119,14 +125,12 @@ export async function previewEdit(edit: Edit, session: string) {
       type: "clarification" as const,
       message:
         "Several records match. Repeat your instruction with one exact ID.",
-      matches: matches
-        .slice(0, 5)
-        .map(({ id, title, dueAt, createdAt }) => ({
-          id,
-          title,
-          dueAt,
-          createdAt,
-        })),
+      matches: matches.slice(0, 5).map(({ id, title, dueAt, createdAt }) => ({
+        id,
+        title,
+        dueAt,
+        createdAt,
+      })),
       hasMore: matches.length > 5,
     };
   const before = fields(row);
@@ -164,7 +168,9 @@ export async function confirmAction(id: string, session: string) {
       const create = entry.safeParse(payload);
       if (create.success)
         return {
-          record: await tx.entry.create({ data: prepare(create.data) }),
+          record: await tx.entry.create({
+            data: prepare(normalize(create.data)),
+          }),
         };
       return { external: action.parse(payload) };
     }
@@ -183,7 +189,10 @@ export async function confirmAction(id: string, session: string) {
       (after.dueAt !== before.dueAt ||
         JSON.stringify(after.recurrence) !== JSON.stringify(before.recurrence));
     const data: Prisma.EntryUpdateManyMutationInput = {
-      ...prepare(after, reset ? undefined : (current.anchorDay ?? undefined)),
+      ...prepare(
+        reset ? normalize(after) : after,
+        reset ? undefined : (current.anchorDay ?? undefined),
+      ),
       ...(reset ? { notifiedAt: null } : {}),
     };
     const [record] = await tx.entry.updateManyAndReturn({ where, data });

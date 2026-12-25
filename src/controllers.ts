@@ -29,10 +29,12 @@ export const get: RequestHandler = async (req, res) => {
   );
 };
 export const save: RequestHandler = async (req, res) => {
-  const data = entry.parse({
-    ...z.record(z.string(), z.unknown()).parse(req.body),
-    kind: req.params.kind,
-  });
+  const data = normalize(
+    entry.parse({
+      ...z.record(z.string(), z.unknown()).parse(req.body),
+      kind: req.params.kind,
+    }),
+  );
   if (req.method === "POST") res.status(201).json(await entries.create(data));
   else res.json(await entries.replace(uuid.parse(req.params.id), data));
 };
